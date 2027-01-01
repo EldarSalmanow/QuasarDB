@@ -41,13 +41,18 @@ public:
 
 private:
     auto GenerateId() const -> std::string;
-    void Update(const std::string& id, TaskStatus status, std::optional<qdb::core::Response> response = std::nullopt,
-                std::optional<std::string> error = std::nullopt);
+    void Update(
+        const std::string& id,
+        TaskStatus status,
+        std::optional<qdb::core::Response> response = std::nullopt,
+        std::optional<std::string> error = std::nullopt
+    );
 
     Handler handler_;
-    qdb::core::ThreadPool pool_;
     mutable std::mutex mutex_;
     std::unordered_map<std::string, TaskResult> tasks_;
+    // Destroy the pool first so workers finish while the task state is still alive.
+    qdb::core::ThreadPool pool_;
 };
 
 }  // namespace qdb::server
