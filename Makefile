@@ -13,7 +13,7 @@ INSTALL_DIR ?= $(CURDIR)/bin
 INSTALL_SHARE_DIR := $(INSTALL_DIR)/share/quasardb
 INSTALL_DOCS_DIR := $(INSTALL_SHARE_DIR)/docs
 
-.PHONY: help all setup deps configure build test format check ci clean install
+.PHONY: help all setup deps configure build test format check-format check ci clean install
 
 help:
 	@echo "Targets:"
@@ -23,7 +23,8 @@ help:
 	@echo "  make build         # Build project"
 	@echo "  make test          # Run CTest"
 	@echo "  make format        # Apply clang-format"
-	@echo "  make check         # Validate formatting and run clang-tidy"
+	@echo "  make check-format  # Validate C++ formatting"
+	@echo "  make check         # Validate formatting and configure CMake"
 	@echo "  make ci            # check + test"
 	@echo "  make install       # Install binaries and docs"
 	@echo "Variables: BUILD_TYPE=Debug/Release (default Debug)"
@@ -57,8 +58,10 @@ test: build
 format:
 	@if [ -n "$(CPP_FILES)" ]; then clang-format -i $(CPP_FILES); fi
 
-check: configure
+check-format:
 	@if [ -n "$(CPP_FILES)" ]; then clang-format --dry-run --Werror $(CPP_FILES); fi
+
+check: check-format configure
 	@#if [ -n "$(CPP_SOURCES)" ]; then clang-tidy -p $(BUILD_DIR) $(CPP_SOURCES); fi
 
 ci: check test

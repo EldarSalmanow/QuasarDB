@@ -2,38 +2,104 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
-    runs-on: ubuntu-22.04
-    name: Check Formatting and Static Analysis
-
+    name: Check Formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Install system dependencies
-        run: make setup
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
 
-      - name: Run quality checks
+      - name: Check C++ formatting
         run: |
-          python3 -m pip install --user clang-format==18.1.3
-          PATH="$HOME/.local/bin:$PATH" make check
+          python3 -m pip install clang-format==18.1.3
+          make check-format
 
   build-test:
-    runs-on: ubuntu-22.04
     name: Build and Test
     needs: check
-
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CONAN_VERSION: '2.32.0'
+      BUILD_TYPE: Debug
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Install system dependencies
-        run: make setup
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
 
-      - name: Run build and tests
-        run: make test
+      - name: Cache pip and Conan packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.conan2/p
+          key: deps-ubuntu24-${{ runner.arch }}-${{ env.CONAN_VERSION }}-${{ env.BUILD_TYPE }}-${{ hashFiles('external/conanfile.txt') }}
+          restore-keys: |
+            deps-ubuntu24-${{ runner.arch }}-${{ env.CONAN_VERSION }}-${{ env.BUILD_TYPE }}-
+
+      - name: Install build tools
+        id: tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m pip install "conan==$CONAN_VERSION"
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-ubuntu24-${{ runner.arch }}-${{ env.BUILD_TYPE }}-${{ hashFiles('apps/**', 'libs/**', 'tests/**', 'CMakeLists.txt', 'external/conanfile.txt') }}
+          restore-keys: |
+            ccache-ubuntu24-${{ runner.arch }}-${{ env.BUILD_TYPE }}-
+
+      - name: Build and run tests
+        run: |
+          ccache --zero-stats
+          make test
+
+      - name: Show compiler cache statistics
+        if: always() && steps.tools.outcome == 'success'
+        run: |
+          {
+            echo '### Compiler cache'
+            echo '```'
+            ccache --show-stats
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CTest logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ctest-logs
+          path: build/${{ env.BUILD_TYPE }}/Testing/Temporary/*.log
+          if-no-files-found: ignore
+          retention-days: 7
