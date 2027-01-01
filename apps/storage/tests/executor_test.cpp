@@ -56,7 +56,8 @@ protected:
     std::unique_ptr<Executor> executor;
 
     void Init(Schema schema) {
-        root = std::filesystem::temp_directory_path() / "qdb_executor_test";
+        const auto* test_info = ::testing::UnitTest::GetInstance()->current_test_info();
+        root = std::filesystem::temp_directory_path() / "qdb_executor_test" / test_info->name();
         std::filesystem::remove_all(root);
         std::filesystem::create_directories(root);
         table = std::make_unique<Table>("users", root, std::move(schema), &interner);

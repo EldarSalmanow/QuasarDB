@@ -19,7 +19,9 @@ jobs:
         run: make setup
 
       - name: Run quality checks
-        run: make check
+        run: |
+          python3 -m pip install --user clang-format==18.1.3
+          PATH="$HOME/.local/bin:$PATH" make check
 
   build-test:
     runs-on: ubuntu-22.04

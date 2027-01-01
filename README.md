@@ -6,12 +6,6 @@ Team course project of DBMS on the course "System Programming" of Moscow Aviatio
 
 To see more detailed information about project, please refer to [docs/](./docs/).
 
-## Dev Container
-
-1. Open the project in VS Code.
-2. Run `Dev Containers: Reopen in Container`.
-3. Wait for `postCreateCommand` to run `make build`.
-
 ## Actions
 
 ### Build
